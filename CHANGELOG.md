@@ -1,5 +1,9 @@
 # Changelog / Journal des modifications
 
+## 0.2.1-alpha
+
+- Maintenance : `eframe` 0.38 et mise à jour des dépendances (PR #3), aucune nouvelle fonctionnalité / Maintenance: `eframe` 0.38 and refreshed dependencies (PR #3), no new features.
+
 ## 0.2.0-alpha
 
 - Fix the macOS launch crash: HID enumeration now runs off the UI thread / Correction du plantage au lancement sur macOS : la détection HID s'exécute hors du fil d'interface.
