@@ -189,8 +189,8 @@ impl App {
         };
         let shot = capture.image.lock().ok().and_then(|mut slot| slot.take());
         if let Some(image) = shot {
-            let [w, h] = image.size;
-            let rgba: Vec<u8> = image.pixels.iter().flat_map(|c| c.to_array()).collect();
+            let [w, h] = image.resolution();
+            let rgba: Vec<u8> = image.pixels().iter().flat_map(|c| c.to_array()).collect();
             if let Err(e) = image::save_buffer(
                 &capture.path,
                 &rgba,
