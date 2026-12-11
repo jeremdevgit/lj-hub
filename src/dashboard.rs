@@ -2,7 +2,7 @@ use crate::{
     device, i18n,
     model::Saved,
     products::{self, Kind, Product},
-    App,
+    update, App,
 };
 use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, Vec2};
 use std::{sync::mpsc, time::Duration};
@@ -72,6 +72,7 @@ pub fn render(app: &mut App, ui: &mut egui::Ui) {
     let ctx = &ui.ctx().clone();
     poll(app, ctx);
     let lang = app.data.language.clone();
+    update_tick(app, ctx);
     if !app.cjk_font_loaded && (lang == "zh-CN" || lang == "ja") {
         app.cjk_font_loaded = true;
         install_cjk_font(ctx);
@@ -104,6 +105,7 @@ pub fn render(app: &mut App, ui: &mut egui::Ui) {
                 ui.colored_label(ACCENT, "•  rJb RGB");
             });
         });
+    update_banner(app, ui, &lang);
     egui::Panel::bottom("status")
         .frame(
             egui::Frame::new()
@@ -596,6 +598,33 @@ fn settings_page(app: &mut App, ui: &mut egui::Ui, lang: &str) {
                 app.persist();
             }
             ui.colored_label(MUTED, i18n::t(lang, "rgb_note"));
+            ui.separator();
+            ui.heading(i18n::t(lang, "updates"));
+            if ui
+                .add_enabled(
+                    app.settings_load_error.is_none(),
+                    egui::Checkbox::new(&mut app.data.auto_update, i18n::t(lang, "auto_update")),
+                )
+                .changed()
+            {
+                app.persist();
+            }
+            let busy = app.updater.as_ref().is_none_or(|u| u.busy());
+            ui.horizontal(|ui| {
+                if ui
+                    .add_enabled(!busy, egui::Button::new(i18n::t(lang, "check_now")))
+                    .clicked()
+                {
+                    if let Some(u) = &app.updater {
+                        app.update_status.clear();
+                        u.check(true);
+                    }
+                }
+                if !app.update_status.is_empty() {
+                    ui.colored_label(MUTED, &app.update_status);
+                }
+            });
+            ui.colored_label(MUTED, i18n::t(lang, "update_privacy"));
         });
     ui.add_space(16.0);
     egui::Frame::new()
@@ -842,4 +871,123 @@ fn install_cjk_font(ctx: &egui::Context) {
         fonts.families.entry(family).or_default().push("cjk".into());
     }
     ctx.set_fonts(fonts);
+}
+
+/// Recherche automatique (10 s après le lancement, puis toutes les 24 h) et suites d'une installation.
+fn update_tick(app: &mut App, ctx: &egui::Context) {
+    if app.capture.is_some() || std::env::var_os("LJHUB_DEMO").is_some() {
+        return;
+    }
+    let updater = app
+        .updater
+        .get_or_insert_with(|| {
+            let repaint = ctx.clone();
+            update::Updater::new(move || repaint.request_repaint())
+        })
+        .clone();
+    let now = std::time::Instant::now();
+    if app.schedule.due(now, app.data.auto_update) && !updater.busy() {
+        updater.check(false);
+    }
+    ctx.request_repaint_after(
+        app.schedule
+            .wait(now)
+            .max(std::time::Duration::from_secs(1)),
+    );
+    match updater.status() {
+        update::Status::Ready => {
+            if update::relaunch() {
+                std::process::exit(0);
+            }
+            updater.fail("restart failed".into());
+        }
+        update::Status::UpToDate => {
+            app.update_status = i18n::t(&app.data.language, "up_to_date").into()
+        }
+        update::Status::Failed(detail) => {
+            let lang = &app.data.language;
+            app.update_status = if detail.starts_with("network") {
+                i18n::t(lang, "check_failed").into()
+            } else {
+                i18n::t(lang, "update_failed").replace("{detail}", &detail)
+            };
+        }
+        update::Status::Checking => {
+            app.update_status = i18n::t(&app.data.language, "checking").into()
+        }
+        _ => {}
+    }
+}
+
+/// Bandeau discret : version disponible, nouveautés, « Installer » / « Plus tard ».
+fn update_banner(app: &mut App, ui: &mut egui::Ui, lang: &str) {
+    let Some(updater) = app.updater.clone() else {
+        return;
+    };
+    let status = updater.status();
+    let offer = updater.visible_offer();
+    let progress = match &status {
+        update::Status::Downloading { done, total } => Some(
+            i18n::t(lang, "downloading")
+                .replace("{pct}", &(done * 100 / (*total).max(1)).to_string()),
+        ),
+        update::Status::Verifying => Some(i18n::t(lang, "verifying").to_string()),
+        update::Status::Installing | update::Status::Ready => {
+            Some(i18n::t(lang, "installing").to_string())
+        }
+        _ => None,
+    };
+    let failed = matches!(&status, update::Status::Failed(d) if !d.starts_with("network"))
+        .then(|| app.update_status.clone());
+    if offer.is_none() && progress.is_none() && failed.is_none() {
+        return;
+    }
+    egui::Panel::top("update")
+        .frame(
+            egui::Frame::new()
+                .fill(CARD)
+                .inner_margin(egui::Margin::symmetric(16, 10)),
+        )
+        .show(ui, |ui| {
+            if let Some(text) = progress {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label(text);
+                });
+                return;
+            }
+            if let Some(text) = failed {
+                ui.colored_label(egui::Color32::LIGHT_RED, text);
+            }
+            let Some(offer) = offer else { return };
+            ui.horizontal(|ui| {
+                ui.strong(
+                    i18n::t(lang, "update_available").replace("{v}", &offer.version.to_string()),
+                );
+                if offer.files.is_some() {
+                    if ui.button(i18n::t(lang, "install")).clicked() {
+                        updater.install();
+                    }
+                } else {
+                    ui.hyperlink_to(i18n::t(lang, "open_release"), &offer.page);
+                }
+                if ui.button(i18n::t(lang, "later")).clicked() {
+                    updater.dismiss();
+                }
+            });
+            if offer.files.is_none() {
+                ui.colored_label(MUTED, i18n::t(lang, "manual_update"));
+            }
+            if !offer.notes.is_empty() {
+                egui::CollapsingHeader::new(i18n::t(lang, "whats_new"))
+                    .id_salt("update_notes")
+                    .show(ui, |ui| {
+                        egui::ScrollArea::vertical()
+                            .max_height(140.0)
+                            .show(ui, |ui| {
+                                ui.add(egui::Label::new(&offer.notes).wrap());
+                            });
+                    });
+            }
+        });
 }

@@ -49,7 +49,7 @@ Lade die neueste Vorabversion von der [Release-Seite](https://github.com/jeremde
 
 ## Sicherheit und Datenschutz
 
-- **Keine Netzwerkanfragen, kein Konto.** Profile liegen im Benutzer-Konfigurationsordner des Systems.
+- **Kein Konto, keine Telemetrie.** Einzige Netzwerkverbindung: GitHub (github.com) zur Update-Suche (in den Einstellungen abschaltbar); jedes Update wird vor der Installation per Signatur geprüft. Profile liegen im Benutzer-Konfigurationsordner des Systems.
 - Schreibzugriffe auf Hardware sind optional, werden gegen angekündigte Werte geprüft und danach zurückgelesen; sie werden erst nach Tests gerätespezifisch freigeschaltet.
 
 ## Fahrplan
