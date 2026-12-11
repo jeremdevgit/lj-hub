@@ -49,7 +49,7 @@ Descarga la última versión preliminar en la [página de versiones](https://git
 
 ## Seguridad y privacidad
 
-- **Sin peticiones de red, sin cuenta.** Los perfiles se guardan en la carpeta de configuración del usuario.
+- **Sin cuenta, sin telemetría.** La única conexión de red es con GitHub (github.com) para buscar actualizaciones (se puede desactivar en Ajustes); cada actualización se verifica por firma antes de instalarse. Los perfiles se guardan en la carpeta de configuración del usuario.
 - Las escrituras en hardware son opcionales, se comprueban con los valores anunciados y se vuelven a leer; se activarán dispositivo a dispositivo solo tras probarlas.
 
 ## Hoja de ruta

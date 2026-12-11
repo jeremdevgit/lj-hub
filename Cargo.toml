@@ -12,6 +12,11 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 directories = "6"
 image = { version = "0.25", default-features = false, features = ["png"] }
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
+rustls = { version = "0.23", default-features = false, features = ["std", "ring", "tls12"] }
+semver = "1.0.28"
+minisign-verify = "0.3.2"
+base64 = "0.23.1"
 
 [profile.release]
 opt-level = "z"
@@ -19,3 +24,6 @@ lto = true
 codegen-units = 1
 strip = true
 panic = "abort"
+
+[dev-dependencies]
+tempfile = "3.27.0"

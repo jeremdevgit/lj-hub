@@ -49,7 +49,7 @@ Téléchargez la dernière préversion sur la [page des versions](https://github
 
 ## Sécurité et confidentialité
 
-- **Aucune requête réseau, aucun compte.** Les profils restent dans le dossier de configuration utilisateur du système.
+- **Aucun compte, aucune télémétrie.** Seule connexion réseau : GitHub (github.com), pour chercher les mises à jour (désactivable dans les Réglages) ; chaque mise à jour est vérifiée par signature avant installation. Les profils restent dans le dossier de configuration utilisateur du système.
 - Les écritures matérielles sont facultatives, vérifiées par rapport aux valeurs annoncées puis relues ; elles ne seront activées appareil par appareil qu'après des tests.
 
 ## Feuille de route
