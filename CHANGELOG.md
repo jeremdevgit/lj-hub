@@ -1,5 +1,10 @@
 # Changelog / Journal des modifications
 
+## 0.2.2-alpha.1 — 2026-12-11 — Sécurité / Security
+
+- `serde_json` 1.0.157 : corrige RUSTSEC-2026-0649, RUSTSEC-2026-0650 et RUSTSEC-2026-0659 (lecture de JSON non fiable). `serde` 1.0.230 (la 1.0.229 a été retirée). Aucune nouvelle fonctionnalité.
+- `serde_json` 1.0.157: fixes RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659 (untrusted JSON parsing). `serde` 1.0.230 (1.0.229 was yanked). No new features.
+
 ## 0.2.1-alpha
 
 - Maintenance : `eframe` 0.38 et mise à jour des dépendances (PR #3), aucune nouvelle fonctionnalité / Maintenance: `eframe` 0.38 and refreshed dependencies (PR #3), no new features.
