@@ -966,7 +966,7 @@ fn update_banner(app: &mut App, ui: &mut egui::Ui, lang: &str) {
                 );
                 if offer.files.is_some() {
                     if ui.button(i18n::t(lang, "install")).clicked() {
-                        updater.install();
+                        let _ = updater.install();
                     }
                 } else {
                     ui.hyperlink_to(i18n::t(lang, "open_release"), &offer.page);

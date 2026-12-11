@@ -123,7 +123,7 @@ jobs:
           fi
           version="${RELEASE_TAG#v}"
           for f in lj-hub-windows-x64.exe lj-hub-macos-arm64 lj-hub-linux-x64; do
-            npx --yes @tauri-apps/cli@2 signer sign --app-version "$version" "dist/$f"
+            npx --yes @tauri-apps/cli@2.13.0 signer sign --app-version "$version" "dist/$f"
             test -s "dist/$f.sig"
           done
       - name: Checksums and upload to the release

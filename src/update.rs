@@ -490,6 +490,16 @@ struct Inner {
     manual: bool,
 }
 
+/// Résultat d'une demande d'installation.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum InstallStart {
+    Started,
+    /// Rien à installer (pas de mise à jour automatique pour cette offre).
+    NoOffer,
+    /// Une recherche ou une installation est déjà en cours.
+    Busy,
+}
+
 #[derive(Clone)]
 pub struct Updater {
     inner: Arc<Mutex<Inner>>,
@@ -580,17 +590,17 @@ impl Updater {
         });
     }
 
-    /// « Installer » : télécharge, vérifie, remplace.
-    pub fn install(&self) {
+    /// « Installer » : démarre, ou dit clairement pourquoi rien ne démarre.
+    pub fn install(&self) -> InstallStart {
+        if self.busy() {
+            return InstallStart::Busy;
+        }
         let Some(offer) = self.visible_offer() else {
-            return;
+            return InstallStart::NoOffer;
         };
         let Some((file, sig)) = offer.files.clone() else {
-            return;
+            return InstallStart::NoOffer;
         };
-        if self.busy() {
-            return;
-        }
         self.set(Status::Downloading {
             done: 0,
             total: file.size,
@@ -603,6 +613,7 @@ impl Updater {
                 Err(e) => Status::Failed(e.to_string()),
             });
         });
+        InstallStart::Started
     }
 }
 
@@ -1216,6 +1227,16 @@ mod tests {
     }
 
     // ── Updater ──
+
+    #[test]
+    fn install_reports_busy_or_nothing_to_install() {
+        let updater = Updater::new(|| {});
+        assert_eq!(updater.install(), InstallStart::NoOffer);
+        updater.inner.lock().unwrap().status = Status::Checking;
+        assert_eq!(updater.install(), InstallStart::Busy);
+        updater.inner.lock().unwrap().status = Status::Verifying;
+        assert_eq!(updater.install(), InstallStart::Busy);
+    }
 
     #[test]
     fn later_hides_the_offer_until_next_launch() {
