@@ -690,6 +690,18 @@ pub fn old_path(exe: &Path) -> PathBuf {
     sibling(exe, ".old")
 }
 
+/// Où ranger l'ancien exécutable : à côté de lui, sauf dans un bundle macOS
+/// (`X.app`), où un fichier en trop casserait la signature : on le met à côté du `.app`.
+pub fn old_location(exe: &Path) -> PathBuf {
+    let bundle = exe
+        .ancestors()
+        .find(|p| p.extension().is_some_and(|e| e == "app"));
+    match bundle.and_then(Path::parent) {
+        Some(dir) => dir.join(".lj-hub.old"),
+        None => old_path(exe),
+    }
+}
+
 fn new_path(exe: &Path) -> PathBuf {
     sibling(exe, ".new")
 }
@@ -723,8 +735,18 @@ pub fn stage_file(
 /// Remplace `current` par `new` : l'ancien exécutable devient `.old` (Windows
 /// permet de renommer un programme en cours d'exécution), le nouveau prend sa
 /// place. Si la seconde étape échoue, l'ancien est remis en place.
+#[cfg(test)]
 pub fn replace_executable(current: &Path, new: &Path) -> Result<(), UpdateError> {
-    let old = old_path(current);
+    replace_executable_keeping(current, new, &old_path(current))
+}
+
+/// Comme `replace_executable`, en rangeant l'ancien exécutable à l'emplacement `old`.
+pub fn replace_executable_keeping(
+    current: &Path,
+    new: &Path,
+    old: &Path,
+) -> Result<(), UpdateError> {
+    let old = old.to_path_buf();
     if std::fs::symlink_metadata(&old).is_ok() {
         // reste d'une mise à jour précédente
         std::fs::remove_file(&old).map_err(io_err)?;
@@ -751,6 +773,7 @@ pub fn replace_executable(current: &Path, new: &Path) -> Result<(), UpdateError>
 /// jour (il peut rester verrouillé quelques secondes : plusieurs essais).
 pub fn cleanup_old_in_background() {
     let exe = exe_path().to_path_buf();
+    let _ = std::fs::remove_file(old_location(&exe));
     let old = old_path(&exe);
     if std::fs::symlink_metadata(&old).is_err() {
         let _ = std::fs::remove_file(new_path(&exe));
@@ -848,16 +871,18 @@ fn install_offer(
         verify_signature(PUBLIC_KEY_B64, &sig_bytes, &data, &file.name, version)?;
         make_executable(&new)?;
         report(Status::Installing);
-        replace_executable(&exe, &new)?;
+        let old = old_location(&exe);
+        replace_executable_keeping(&exe, &new, &old)?;
         if let Err(e) = reseal_macos_bundle(&exe) {
-            // le binaire non re-signé ne démarrerait pas : on remet l'ancien
-            let _ = std::fs::rename(old_path(&exe), &exe);
+            // le nouveau binaire ne démarrerait pas : on remet l'ancien, puis on re-signe
+            let _ = std::fs::rename(&old, &exe);
+            let _ = reseal_macos_bundle(&exe);
             return Err(e);
         }
         // Unix : l'ancien fichier peut être supprimé tout de suite (Windows le garde
         // jusqu'au démarrage suivant, il est verrouillé tant qu'il s'exécute)
         if cfg!(unix) {
-            let _ = std::fs::remove_file(old_path(&exe));
+            let _ = std::fs::remove_file(&old);
         }
         Ok(())
     })();
@@ -1498,6 +1523,25 @@ mod tests {
         }
         assert!(dir.path().join("ran-new").exists());
         assert!(!dir.path().join("ran-old").exists());
+    }
+
+    #[test]
+    fn old_binary_is_kept_outside_a_macos_bundle() {
+        let inside = Path::new("/Applications/LJ Hub.app/Contents/MacOS/lj-hub");
+        assert_eq!(old_location(inside), Path::new("/Applications/.lj-hub.old"));
+        let plain = Path::new("/home/u/lj-hub");
+        assert_eq!(old_location(plain), Path::new("/home/u/lj-hub.old"));
+    }
+
+    #[test]
+    fn replacing_can_store_the_old_file_elsewhere() {
+        let dir = tempfile::tempdir().unwrap();
+        let (exe, new) = setup(dir.path());
+        let elsewhere = dir.path().join("outside.old");
+        replace_executable_keeping(&exe, &new, &elsewhere).unwrap();
+        assert_eq!(std::fs::read(&exe).unwrap(), b"new version");
+        assert_eq!(std::fs::read(&elsewhere).unwrap(), b"old version");
+        assert!(!old_path(&exe).exists());
     }
 
     /// Contrôle réseau réel (GitHub) : `cargo test -- --ignored`.
