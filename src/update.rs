@@ -682,8 +682,16 @@ pub fn dir_is_writable(dir: &Path) -> bool {
 }
 
 fn can_replace_in_place() -> bool {
-    let exe = exe_path();
+    can_replace_at(exe_path())
+}
+
+/// Le remplacement écrit dans le dossier de l'exécutable ET dans celui où l'ancien
+/// fichier est rangé (sous macOS : le dossier qui contient le `.app`, par exemple
+/// /Applications, non inscriptible pour un utilisateur standard). Si l'un des deux
+/// manque de droits, aucune installation automatique : lien vers la release.
+pub fn can_replace_at(exe: &Path) -> bool {
     exe.parent().is_some_and(dir_is_writable)
+        && old_location(exe).parent().is_some_and(dir_is_writable)
 }
 
 pub fn old_path(exe: &Path) -> PathBuf {
@@ -1542,6 +1550,35 @@ mod tests {
         assert_eq!(std::fs::read(&exe).unwrap(), b"new version");
         assert_eq!(std::fs::read(&elsewhere).unwrap(), b"old version");
         assert!(!old_path(&exe).exists());
+    }
+
+    #[test]
+    fn plain_install_needs_only_its_own_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(can_replace_at(&dir.path().join("lj-hub")));
+        assert!(!can_replace_at(&dir.path().join("missing").join("lj-hub")));
+    }
+
+    #[test]
+    fn macos_bundle_needs_the_folder_next_to_the_app_too() {
+        let root = tempfile::tempdir().unwrap();
+        let macos = root.path().join("LJ Hub.app/Contents/MacOS");
+        std::fs::create_dir_all(&macos).unwrap();
+        let exe = macos.join("lj-hub");
+        assert!(can_replace_at(&exe));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            // comme /Applications pour un utilisateur standard : le .app est modifiable, pas son dossier
+            std::fs::set_permissions(root.path(), std::fs::Permissions::from_mode(0o555)).unwrap();
+            let writable_root = std::fs::File::create(root.path().join("probe")).is_ok();
+            let result = can_replace_at(&exe);
+            std::fs::set_permissions(root.path(), std::fs::Permissions::from_mode(0o755)).unwrap();
+            if !writable_root {
+                // (ignoré en administrateur)
+                assert!(!result, "must fall back to the release link");
+            }
+        }
     }
 
     /// Contrôle réseau réel (GitHub) : `cargo test -- --ignored`.
