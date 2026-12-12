@@ -1,6 +1,6 @@
 # Changelog / Journal des modifications
 
-## Non publié
+## 0.2.3-alpha.1 — 2026-12-12 — Mise à jour automatique
 
 - Mise à jour automatique signée : vérification au lancement (après 10 s) puis toutes les 24 h, bandeau « Version X disponible » avec les nouveautés, « Installer » / « Plus tard », réglage « Rechercher les mises à jour automatiquement » et bouton « Rechercher maintenant ». Le binaire téléchargé n'est utilisé qu'après vérification de sa signature minisign (clé publique intégrée, signature liée au nom du fichier et à la version) ; l'ancien exécutable est conservé en `.old` puis supprimé au démarrage suivant. Sous Linux, une installation `.deb` (non modifiable) affiche un lien vers la version ; de même sous macOS si le dossier qui contient l'application (ex. /Applications) n'est pas inscriptible. Seule connexion ajoutée : GitHub.
 - La publication d'une release joint désormais en CI l'installateur Windows, l'image macOS, le paquet Linux, `SHA256SUMS.txt` ainsi que les binaires signés (`.sig`) utilisés pour la mise à jour.
