@@ -100,14 +100,24 @@ jobs:
           pattern: lj-hub-*
           merge-multiple: true
           path: dist
-      - name: Check the files match the release tag
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Check the tag, Cargo.toml and the files agree
         env:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           set -euo pipefail
           version="${RELEASE_TAG#v}"
-          core="${version%%-*}"
-          for f in "LJ-Hub-${core}-alpha-Windows-Setup.exe" "LJ-Hub-${core}-alpha-macOS-Apple-Silicon.dmg" "LJ-Hub-${core}-alpha-Linux-amd64.deb" lj-hub-windows-x64.exe lj-hub-macos-arm64 lj-hub-linux-x64; do
+          cargo_version="$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)"
+          if [ "$cargo_version" != "$version" ]; then
+            echo "::error::The tag $RELEASE_TAG ($version) does not match the Cargo.toml version ($cargo_version). Bump Cargo.toml before publishing."
+            exit 1
+          fi
+          # installer names: X.Y.Z-label (alpha.1 -> alpha, beta.2 -> beta), or the plain version for a stable release
+          pre="${version#*-}"
+          if [ "$pre" = "$version" ]; then label="$version"; else label="${version%%-*}-${pre%%.*}"; fi
+          for f in "LJ-Hub-${label}-Windows-Setup.exe" "LJ-Hub-${label}-macOS-Apple-Silicon.dmg" "LJ-Hub-${label}-Linux-amd64.deb" lj-hub-windows-x64.exe lj-hub-macos-arm64 lj-hub-linux-x64; do
             [ -f "dist/$f" ] || { echo "::error::dist/$f is missing: the version in installer/ scripts must match the tag $RELEASE_TAG"; ls -l dist; exit 1; }
           done
       - name: Sign the update binaries

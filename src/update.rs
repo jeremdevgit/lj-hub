@@ -241,19 +241,21 @@ pub fn asset_url_ok(url: &str) -> bool {
         && !url.contains("..")
 }
 
-/// Redirections autorisées : GitHub et son stockage de fichiers, en HTTPS, sans port ni identifiants.
+/// Hôtes autorisés (liste fermée) : l'API, le dépôt et le stockage des fichiers de GitHub.
+const ALLOWED_HOSTS: [&str; 4] = [
+    "api.github.com",
+    "github.com",
+    "objects.githubusercontent.com",
+    "release-assets.githubusercontent.com",
+];
+
+/// Redirections autorisées : HTTPS, hôte de la liste fermée, sans port ni identifiants.
 pub fn host_allowed(url: &str) -> bool {
     let Some(rest) = url.strip_prefix("https://") else {
         return false;
     };
     let host = rest.split(['/', '?', '#']).next().unwrap_or("");
-    if host.is_empty() || host.contains(['@', ':']) {
-        return false;
-    }
-    let host = host.to_ascii_lowercase();
-    host == "github.com"
-        || host == "api.github.com"
-        || host.ends_with(".githubusercontent.com") && host.len() > ".githubusercontent.com".len()
+    ALLOWED_HOSTS.contains(&host.to_ascii_lowercase().as_str())
 }
 
 fn find_asset<'a>(release: &'a Release, name: &str) -> Option<&'a Asset> {
@@ -438,7 +440,11 @@ pub fn check_for_update() -> Result<Check, UpdateError> {
     let json = String::from_utf8(json).map_err(|e| UpdateError::BadData(e.to_string()))?;
     let latest = pick_latest(parse_releases(&json)?, INCLUDE_PRERELEASES);
     Ok(match latest {
-        Some(r) => decide(&current_version(), &r, platform_asset_name()),
+        Some(r) => decide(
+            &current_version(),
+            &r,
+            platform_asset_name().filter(|_| can_replace_in_place()),
+        ),
         None => Check::UpToDate,
     })
 }
@@ -652,6 +658,34 @@ fn sibling(path: &Path, suffix: &str) -> PathBuf {
     path.with_file_name(name)
 }
 
+/// Chemin de l'exécutable tel qu'au lancement. À mémoriser AVANT tout remplacement :
+/// ensuite, `current_exe()` peut désigner l'ancien fichier renommé en `.old` (Linux).
+pub fn exe_path() -> &'static Path {
+    static EXE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    EXE.get_or_init(|| std::env::current_exe().unwrap_or_default())
+}
+
+/// Peut-on écrire à côté de l'exécutable ? (.deb système, dossier protégé : non.)
+pub fn dir_is_writable(dir: &Path) -> bool {
+    let probe = dir.join(format!(".lj-hub-write-test-{}", std::process::id()));
+    match std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&probe)
+    {
+        Ok(_) => {
+            let _ = std::fs::remove_file(&probe);
+            true
+        }
+        Err(_) => false,
+    }
+}
+
+fn can_replace_in_place() -> bool {
+    let exe = exe_path();
+    exe.parent().is_some_and(dir_is_writable)
+}
+
 pub fn old_path(exe: &Path) -> PathBuf {
     sibling(exe, ".old")
 }
@@ -716,9 +750,7 @@ pub fn replace_executable(current: &Path, new: &Path) -> Result<(), UpdateError>
 /// Au démarrage : supprime l'ancien exécutable laissé par la dernière mise à
 /// jour (il peut rester verrouillé quelques secondes : plusieurs essais).
 pub fn cleanup_old_in_background() {
-    let Ok(exe) = std::env::current_exe() else {
-        return;
-    };
+    let exe = exe_path().to_path_buf();
     let old = old_path(&exe);
     if std::fs::symlink_metadata(&old).is_err() {
         let _ = std::fs::remove_file(new_path(&exe));
@@ -746,19 +778,30 @@ fn make_executable(_: &Path) -> Result<(), UpdateError> {
 }
 
 /// macOS : l'application (non notarisée) est re-signée localement après le
-/// remplacement du binaire, comme le fait le script d'empaquetage.
-fn reseal_macos_bundle(exe: &Path) {
+/// remplacement du binaire, comme le fait le script d'empaquetage ; la
+/// signature est ensuite vérifiée. Ailleurs : rien à faire.
+fn reseal_macos_bundle(exe: &Path) -> Result<(), UpdateError> {
     if !cfg!(target_os = "macos") {
-        return;
+        return Ok(());
     }
-    let bundle = exe
+    let Some(bundle) = exe
         .ancestors()
-        .find(|p| p.extension().is_some_and(|e| e == "app"));
-    if let Some(bundle) = bundle {
-        let _ = std::process::Command::new("/usr/bin/codesign")
-            .args(["--force", "--deep", "--sign", "-"])
+        .find(|p| p.extension().is_some_and(|e| e == "app"))
+    else {
+        return Ok(());
+    };
+    let run = |args: &[&str]| {
+        std::process::Command::new("/usr/bin/codesign")
+            .args(args)
             .arg(bundle)
-            .status();
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false)
+    };
+    if run(&["--force", "--deep", "--sign", "-"]) && run(&["--verify", "--deep", "--strict"]) {
+        Ok(())
+    } else {
+        Err(UpdateError::Io("codesign failed".into()))
     }
 }
 
@@ -770,7 +813,7 @@ fn install_offer(
     sig: &Asset,
     report: &dyn Fn(Status),
 ) -> Result<(), UpdateError> {
-    let exe = std::env::current_exe().map_err(io_err)?;
+    let exe = exe_path().to_path_buf();
     let new = new_path(&exe);
     let total = file.size;
     report(Status::Downloading { done: 0, total });
@@ -806,7 +849,16 @@ fn install_offer(
         make_executable(&new)?;
         report(Status::Installing);
         replace_executable(&exe, &new)?;
-        reseal_macos_bundle(&exe);
+        if let Err(e) = reseal_macos_bundle(&exe) {
+            // le binaire non re-signé ne démarrerait pas : on remet l'ancien
+            let _ = std::fs::rename(old_path(&exe), &exe);
+            return Err(e);
+        }
+        // Unix : l'ancien fichier peut être supprimé tout de suite (Windows le garde
+        // jusqu'au démarrage suivant, il est verrouillé tant qu'il s'exécute)
+        if cfg!(unix) {
+            let _ = std::fs::remove_file(old_path(&exe));
+        }
         Ok(())
     })();
     if result.is_err() {
@@ -817,10 +869,13 @@ fn install_offer(
 
 /// Relance l'application (nouvelle version) : appelé par l'interface après `Status::Ready`.
 pub fn relaunch() -> bool {
-    match std::env::current_exe() {
-        Ok(exe) => std::process::Command::new(exe).spawn().is_ok(),
-        Err(_) => false,
-    }
+    relaunch_path(exe_path())
+}
+
+/// Lance l'exécutable mémorisé au démarrage (jamais `current_exe()`, qui peut
+/// désigner l'ancien fichier `.old` sous Linux après le remplacement).
+pub fn relaunch_path(exe: &Path) -> bool {
+    std::process::Command::new(exe).spawn().is_ok()
 }
 
 #[cfg(test)]
@@ -1023,6 +1078,9 @@ mod tests {
             "https://user@github.com/a",
             "https://github.com:8443/a",
             "https://.githubusercontent.com/a",
+            "https://evil.githubusercontent.com/a",
+            "https://raw.githubusercontent.com/a",
+            "https://uploads.github.com/a",
             "ftp://github.com/a",
             "",
         ] {
@@ -1387,6 +1445,59 @@ mod tests {
         std::fs::write(&new, b"stale partial download from a crash").unwrap();
         stage_file(&new, |f| f.write_all(b"fresh").map_err(io_err)).unwrap();
         assert_eq!(std::fs::read(&new).unwrap(), b"fresh");
+    }
+
+    #[test]
+    fn writable_dir_probe_leaves_nothing_behind() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(dir_is_writable(dir.path()));
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+        assert!(!dir_is_writable(&dir.path().join("missing")));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn read_only_dir_is_not_writable() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o555)).unwrap();
+        let probe_works = std::fs::File::create(dir.path().join("x")).is_ok();
+        let writable = dir_is_writable(dir.path());
+        std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o755)).unwrap();
+        if !probe_works {
+            // (ignoré en administrateur)
+            assert!(!writable);
+        }
+    }
+
+    /// Après le remplacement, on relance le chemin d'origine : c'est la NOUVELLE version.
+    #[cfg(unix)]
+    #[test]
+    fn relaunch_runs_the_new_file_at_the_original_path() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let exe = dir.path().join("app");
+        let write = |path: &Path, marker: &str| {
+            std::fs::write(
+                path,
+                format!("#!/bin/sh\ntouch '{}/{marker}'\n", dir.path().display()),
+            )
+            .unwrap();
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        };
+        write(&exe, "ran-old");
+        let new = new_path(&exe);
+        write(&new, "ran-new");
+        replace_executable(&exe, &new).unwrap();
+        assert!(relaunch_path(&exe));
+        for _ in 0..100 {
+            if dir.path().join("ran-new").exists() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert!(dir.path().join("ran-new").exists());
+        assert!(!dir.path().join("ran-old").exists());
     }
 
     /// Contrôle réseau réel (GitHub) : `cargo test -- --ignored`.
