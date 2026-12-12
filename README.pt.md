@@ -49,7 +49,7 @@ Transfira a pré-versão mais recente na [página de versões](https://github.co
 
 ## Segurança e privacidade
 
-- **Sem pedidos de rede, sem conta.** Os perfis ficam na pasta de configuração do utilizador do sistema.
+- **Sem conta, sem telemetria.** A única ligação de rede é ao GitHub (github.com) para procurar atualizações (pode ser desativada nas Definições); cada atualização é verificada por assinatura antes da instalação. Os perfis ficam na pasta de configuração do utilizador do sistema.
 - As escritas no hardware são opcionais, verificadas face aos valores anunciados e relidas a seguir; só serão ativadas dispositivo a dispositivo após testes.
 
 ## Roteiro

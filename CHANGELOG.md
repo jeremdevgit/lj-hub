@@ -1,5 +1,17 @@
 # Changelog / Journal des modifications
 
+## Non publié
+
+- Mise à jour automatique signée : vérification au lancement (après 10 s) puis toutes les 24 h, bandeau « Version X disponible » avec les nouveautés, « Installer » / « Plus tard », réglage « Rechercher les mises à jour automatiquement » et bouton « Rechercher maintenant ». Le binaire téléchargé n'est utilisé qu'après vérification de sa signature minisign (clé publique intégrée, signature liée au nom du fichier et à la version) ; l'ancien exécutable est conservé en `.old` puis supprimé au démarrage suivant. Sous Linux, une installation `.deb` (non modifiable) affiche un lien vers la version. Seule connexion ajoutée : GitHub.
+- La publication d'une release joint désormais en CI l'installateur Windows, l'image macOS, le paquet Linux, `SHA256SUMS.txt` ainsi que les binaires signés (`.sig`) utilisés pour la mise à jour.
+- Dernière installation manuelle : cette version est la première à contenir la mise à jour automatique ; les versions précédentes doivent être mises à jour à la main.
+
+### English
+
+- Signed automatic updates: check at launch (after 10 s) then every 24 h, an "Version X available" banner with release notes, "Install" / "Later", an "Check for updates automatically" setting and a "Check now" button. The downloaded binary is only used after its minisign signature is verified (embedded public key, signature bound to the file name and version); the previous executable is kept as `.old` and removed at next start. On Linux, a `.deb` install (read-only) shows a link to the release instead. The only added connection is GitHub.
+- Publishing a release now attaches, from CI, the Windows installer, the macOS disk image, the Linux package, `SHA256SUMS.txt` and the signed binaries (`.sig`) used for updating.
+- Last manual install: this is the first version containing automatic updates; earlier versions must be updated by hand.
+
 ## 0.2.2-alpha.1 — 2026-12-11 — Sécurité / Security
 
 - `serde_json` 1.0.157 : corrige RUSTSEC-2026-0649, RUSTSEC-2026-0650 et RUSTSEC-2026-0659 (lecture de JSON non fiable). `serde` 1.0.230 (la 1.0.229 a été retirée). Aucune nouvelle fonctionnalité.

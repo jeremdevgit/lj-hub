@@ -7,6 +7,7 @@ mod i18n;
 mod inventory;
 mod model;
 mod products;
+mod update;
 #[cfg(target_os = "windows")]
 mod windows_hidpp;
 
@@ -59,6 +60,9 @@ struct App {
     path: Option<PathBuf>,
     capture: Option<Capture>,
     cjk_font_loaded: bool,
+    updater: Option<update::Updater>,
+    schedule: update::Schedule,
+    update_status: String,
 }
 
 struct Capture {
@@ -123,6 +127,9 @@ impl App {
             path,
             capture,
             cjk_font_loaded: false,
+            updater: None,
+            schedule: update::Schedule::new(std::time::Instant::now()),
+            update_status: String::new(),
         }
     }
     fn persist(&mut self) {
@@ -234,6 +241,7 @@ fn main() -> eframe::Result {
             .with_min_inner_size([760.0, 540.0]),
         ..Default::default()
     };
+    update::cleanup_old_in_background();
     eframe::run_native(
         "LJ Hub",
         options,

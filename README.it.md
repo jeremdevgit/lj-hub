@@ -49,7 +49,7 @@ Scarica l'ultima pre-release dalla [pagina delle versioni](https://github.com/je
 
 ## Sicurezza e privacy
 
-- **Nessuna richiesta di rete, nessun account.** I profili restano nella cartella di configurazione utente del sistema.
+- **Nessun account, nessuna telemetria.** L'unica connessione di rete è verso GitHub (github.com) per cercare aggiornamenti (disattivabile nelle Impostazioni); ogni aggiornamento è verificato tramite firma prima dell'installazione. I profili restano nella cartella di configurazione utente del sistema.
 - Le scritture sull'hardware sono facoltative, verificate rispetto ai valori dichiarati e poi rilette; saranno abilitate dispositivo per dispositivo solo dopo i test.
 
 ## Roadmap

@@ -49,7 +49,7 @@ Download the latest pre-release from the [releases page](https://github.com/jere
 
 ## Safety and privacy
 
-- **No network requests, no account.** Profiles stay in your system's user configuration folder.
+- **No account, no telemetry.** The only network connection is to GitHub (github.com) to look for updates (can be turned off in Settings); every update is signature-checked before installation. Profiles stay in your system's user configuration folder.
 - Hardware writes are opt-in, checked against advertised values and read back afterwards; they will be enabled per device only after testing.
 
 ## Roadmap

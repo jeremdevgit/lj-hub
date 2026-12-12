@@ -63,7 +63,13 @@ pub struct Saved {
     pub language: String,
     #[serde(default)]
     pub rgb_control_enabled: bool,
+    #[serde(default = "default_true")]
+    pub auto_update: bool,
     pub profiles: Vec<Profile>,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 impl Default for Saved {
@@ -72,6 +78,7 @@ impl Default for Saved {
             version: 1,
             language: "fr".into(),
             rgb_control_enabled: false,
+            auto_update: true,
             profiles: vec![Profile::default()],
         }
     }
@@ -115,6 +122,7 @@ mod tests {
         let json = r#"{"version":1,"language":"fr","profiles":[{"name":"Default","dpi":800,"report_rate_ms":1,"color":"00AEEF","notes":""}]}"#;
         let saved: Saved = serde_json::from_str(json).unwrap();
         assert!(!saved.rgb_control_enabled);
+        assert!(saved.auto_update, "updates are on by default for old files");
         assert!(saved.validate().is_ok());
     }
 }
